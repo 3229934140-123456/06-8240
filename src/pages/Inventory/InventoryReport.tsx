@@ -36,12 +36,16 @@ export default function InventoryReport() {
   const missingItems = items.filter((i) => i.status === 'missing');
   const surplusItems = items.filter((i) => i.status === 'surplus');
 
+  const scannedCount = scannedItems.length;
+  const missingCount = missingItems.length;
+  const surplusCount = surplusItems.length;
+  const totalCount = items.filter((i) => i.assetId).length;
+  const progress = totalCount > 0 ? (scannedCount / totalCount) * 100 : 0;
+
   const missingAssetsValue = missingItems.reduce((sum, item) => {
     const asset = getAssetById(item.assetId);
     return sum + (asset?.value || 0);
   }, 0);
-
-  const progress = task.totalCount > 0 ? (task.scannedCount / task.totalCount) * 100 : 0;
 
   const handleExport = () => {
     const csvData = items.map((item) => {
@@ -93,7 +97,7 @@ export default function InventoryReport() {
         <div className="card">
           <div className="card-body">
             <p className="text-sm text-neutral-500 mb-1">应盘点数量</p>
-            <p className="text-3xl font-bold text-neutral-800">{task.totalCount}</p>
+            <p className="text-3xl font-bold text-neutral-800">{totalCount}</p>
           </div>
         </div>
         <div className="card bg-success-50 border-success-200">
@@ -102,7 +106,7 @@ export default function InventoryReport() {
               <CheckCircle2 className="w-4 h-4 text-success-600" />
               <p className="text-sm text-success-700">已盘点</p>
             </div>
-            <p className="text-3xl font-bold text-success-700">{task.scannedCount}</p>
+            <p className="text-3xl font-bold text-success-700">{scannedCount}</p>
           </div>
         </div>
         <div className="card bg-danger-50 border-danger-200">
@@ -111,7 +115,7 @@ export default function InventoryReport() {
               <AlertTriangle className="w-4 h-4 text-danger-600" />
               <p className="text-sm text-danger-700">盘亏数量</p>
             </div>
-            <p className="text-3xl font-bold text-danger-700">{task.deficitCount}</p>
+            <p className="text-3xl font-bold text-danger-700">{missingCount}</p>
             <p className="text-xs text-danger-600 mt-1">涉及金额：{formatCurrency(missingAssetsValue)}</p>
           </div>
         </div>
@@ -121,7 +125,7 @@ export default function InventoryReport() {
               <PackagePlus className="w-4 h-4 text-warning-600" />
               <p className="text-sm text-warning-700">盘盈数量</p>
             </div>
-            <p className="text-3xl font-bold text-warning-700">{task.surplusCount}</p>
+            <p className="text-3xl font-bold text-warning-700">{surplusCount}</p>
           </div>
         </div>
         <div className="card bg-primary-50 border-primary-200">

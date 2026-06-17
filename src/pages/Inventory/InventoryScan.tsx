@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { ArrowLeft, QrCode, Check, X, Search, CheckCircle2, AlertTriangle, PackagePlus } from 'lucide-react';
+import { ArrowLeft, QrCode, Check, X, Search, CheckCircle2, AlertTriangle, PackagePlus, FileBarChart, Lock } from 'lucide-react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useAppStore } from '@/store';
 import StatusBadge from '@/components/StatusBadge';
@@ -47,15 +47,34 @@ export default function InventoryScan() {
 
   const handleScan = () => {
     if (!scanCode.trim()) return;
-    const result = scanAsset(task.id, scanCode.trim().toUpperCase(), scanRemark || undefined);
-    if (result) {
+    const code = scanCode.trim().toUpperCase();
+    const existingItem = items.find((i) => i.assetCode === code);
+    if (existingItem && existingItem.status === 'surplus') {
+      const result = scanAsset(task.id, code, scanRemark || undefined);
+      if (result) {
+        setScanResult({
+          success: true,
+          message: `盘盈资产重复扫描，已更新时间${scanRemark ? '和备注' : ''}：${code}`,
+          type: 'surplus',
+        });
+      }
+    } else if (existingItem && existingItem.status === 'scanned') {
       setScanResult({
         success: true,
-        message: result.status === 'scanned'
-          ? `已确认：${result.assetName}`
-          : `发现未登记资产：${result.assetCode}`,
-        type: result.status as 'scanned' | 'surplus',
+        message: `资产已盘点，无需重复确认：${existingItem.assetName}`,
+        type: 'scanned',
       });
+    } else {
+      const result = scanAsset(task.id, code, scanRemark || undefined);
+      if (result) {
+        setScanResult({
+          success: true,
+          message: result.status === 'scanned'
+            ? `已确认：${result.assetName}`
+            : `发现未登记资产：${result.assetCode}`,
+          type: result.status as 'scanned' | 'surplus',
+        });
+      }
     }
     setScanCode('');
     setScanRemark('');
@@ -75,7 +94,13 @@ export default function InventoryScan() {
     navigate(`/inventory/report/${task.id}`);
   };
 
-  const progress = task.totalCount > 0 ? (task.scannedCount / task.totalCount) * 100 : 0;
+  const totalCount = items.filter((i) => i.assetId).length;
+  const scannedCount = items.filter((i) => i.status === 'scanned').length;
+  const deficitCount = items.filter((i) => i.status === 'missing').length;
+  const surplusCount = items.filter((i) => i.status === 'surplus').length;
+  const progress = totalCount > 0 ? (scannedCount / totalCount) * 100 : 0;
+
+  const isCompleted = task.status === 'completed';
 
   return (
     <div className="space-y-5">
@@ -93,7 +118,12 @@ export default function InventoryScan() {
         </div>
         <div className="flex items-center gap-3">
           <StatusBadge type="inventory" status={task.status} />
-          {task.status !== 'completed' && (
+          {isCompleted ? (
+            <button onClick={() => navigate(`/inventory/report/${task.id}`)} className="btn-primary">
+              <FileBarChart className="w-4 h-4" />
+              查看报告
+            </button>
+          ) : (
             <button onClick={() => setShowConfirm(true)} className="btn-success">
               <CheckCircle2 className="w-4 h-4" />
               结束盘点
@@ -106,29 +136,58 @@ export default function InventoryScan() {
         <div className="card">
           <div className="card-body">
             <p className="text-sm text-neutral-500 mb-1">应盘点数量</p>
-            <p className="text-3xl font-bold text-neutral-800">{task.totalCount}</p>
+            <p className="text-3xl font-bold text-neutral-800">{totalCount}</p>
           </div>
         </div>
         <div className="card bg-success-50 border-success-200">
           <div className="card-body">
             <p className="text-sm text-success-700 mb-1">已盘点</p>
-            <p className="text-3xl font-bold text-success-700">{task.scannedCount}</p>
+            <p className="text-3xl font-bold text-success-700">{scannedCount}</p>
           </div>
         </div>
         <div className="card bg-danger-50 border-danger-200">
           <div className="card-body">
             <p className="text-sm text-danger-700 mb-1">盘亏（未找到）</p>
-            <p className="text-3xl font-bold text-danger-700">{task.deficitCount}</p>
+            <p className="text-3xl font-bold text-danger-700">{deficitCount}</p>
           </div>
         </div>
         <div className="card bg-warning-50 border-warning-200">
           <div className="card-body">
             <p className="text-sm text-warning-700 mb-1">盘盈（未登记）</p>
-            <p className="text-3xl font-bold text-warning-700">{task.surplusCount}</p>
+            <p className="text-3xl font-bold text-warning-700">{surplusCount}</p>
           </div>
         </div>
       </div>
 
+      {isCompleted ? (
+        <div className="card bg-neutral-50 border-neutral-200">
+          <div className="card-body">
+            <div className="flex items-center gap-4">
+              <div className="w-16 h-16 rounded-xl bg-neutral-200 flex items-center justify-center">
+                <Lock className="w-8 h-8 text-neutral-400" />
+              </div>
+              <div className="flex-1 space-y-3">
+                <div className="flex items-center gap-2">
+                  <CheckCircle2 className="w-5 h-5 text-success-600" />
+                  <span className="font-semibold text-neutral-700">盘点已完成</span>
+                  <span className="text-sm text-neutral-500">
+                    完成时间：{task.completedAt ? formatDateTime(task.completedAt) : '-'}
+                  </span>
+                </div>
+                <div className="w-full h-2 bg-neutral-200 rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-success-500 rounded-full"
+                    style={{ width: `${progress}%` }}
+                  />
+                </div>
+                <p className="text-xs text-neutral-500">
+                  最终完成率：{progress.toFixed(1)}%（{scannedCount}/{totalCount}）
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      ) : (
       <div className="card">
         <div className="card-body">
           <div className="flex items-center gap-4">
@@ -168,7 +227,7 @@ export default function InventoryScan() {
                 />
               </div>
               <p className="text-xs text-neutral-500">
-                盘点进度：{progress.toFixed(1)}%（{task.scannedCount}/{task.totalCount}）
+                盘点进度：{progress.toFixed(1)}%（{scannedCount}/{totalCount}）
               </p>
             </div>
           </div>
@@ -190,6 +249,7 @@ export default function InventoryScan() {
           )}
         </div>
       </div>
+      )}
 
       <div className="card">
         <div className="card-header border-b border-neutral-200">
@@ -197,9 +257,9 @@ export default function InventoryScan() {
           <div className="flex gap-1">
             {[
               { key: 'all', label: '全部', count: items.length },
-              { key: 'missing', label: '盘亏', count: task.deficitCount },
-              { key: 'scanned', label: '已盘点', count: task.scannedCount },
-              { key: 'surplus', label: '盘盈', count: task.surplusCount },
+              { key: 'missing', label: '盘亏', count: deficitCount },
+              { key: 'scanned', label: '已盘点', count: scannedCount },
+              { key: 'surplus', label: '盘盈', count: surplusCount },
             ].map((t) => (
               <button
                 key={t.key}
@@ -271,15 +331,15 @@ export default function InventoryScan() {
               </div>
               <div className="bg-neutral-50 rounded-lg p-4 grid grid-cols-3 gap-4 text-center">
                 <div>
-                  <p className="text-2xl font-bold text-success-600">{task.scannedCount}</p>
+                  <p className="text-2xl font-bold text-success-600">{scannedCount}</p>
                   <p className="text-xs text-neutral-500">已盘点</p>
                 </div>
                 <div>
-                  <p className="text-2xl font-bold text-danger-600">{task.deficitCount}</p>
+                  <p className="text-2xl font-bold text-danger-600">{deficitCount}</p>
                   <p className="text-xs text-neutral-500">盘亏</p>
                 </div>
                 <div>
-                  <p className="text-2xl font-bold text-warning-600">{task.surplusCount}</p>
+                  <p className="text-2xl font-bold text-warning-600">{surplusCount}</p>
                   <p className="text-xs text-neutral-500">盘盈</p>
                 </div>
               </div>

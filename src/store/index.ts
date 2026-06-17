@@ -372,12 +372,20 @@ export const useAppStore = create<AppState>()(
       },
 
       scanAsset: (taskId, assetCode, remark) => {
+        const task = get().inventoryTasks.find((t) => t.id === taskId);
+        if (task?.status === 'completed') return null;
+
         const items = [...get().inventoryItems[taskId]];
         const idx = items.findIndex((i) => i.assetCode === assetCode);
         const now = new Date().toISOString();
 
         if (idx !== -1) {
-          items[idx] = { ...items[idx], status: 'scanned', scannedAt: now, remark };
+          const existing = items[idx];
+          if (existing.status === 'surplus') {
+            items[idx] = { ...existing, scannedAt: now, remark: remark || existing.remark };
+          } else {
+            items[idx] = { ...existing, status: 'scanned', scannedAt: now, remark: remark || existing.remark };
+          }
         } else {
           items.push({
             id: generateId(),
@@ -428,10 +436,25 @@ export const useAppStore = create<AppState>()(
       },
 
       completeInventoryTask: (taskId) => {
+        const task = get().inventoryTasks.find((t) => t.id === taskId);
+        if (!task || task.status === 'completed') return;
+
+        const items = get().inventoryItems[taskId] || [];
+        const scanned = items.filter((i) => i.status === 'scanned').length;
+        const surplus = items.filter((i) => i.status === 'surplus').length;
+        const deficit = items.filter((i) => i.status === 'missing').length;
+
         set({
           inventoryTasks: get().inventoryTasks.map((t) =>
             t.id === taskId
-              ? { ...t, status: 'completed', completedAt: new Date().toISOString() }
+              ? {
+                  ...t,
+                  status: 'completed',
+                  completedAt: new Date().toISOString(),
+                  scannedCount: scanned,
+                  surplusCount: surplus,
+                  deficitCount: deficit,
+                }
               : t
           ),
         });
